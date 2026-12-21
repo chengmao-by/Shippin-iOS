@@ -1,0 +1,28 @@
+name: Build Shippin for iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Shippin-Native.zip', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and unpack source
+        run: |
+          echo '02fdb63367eac904985ece7748257ccde058f5870c294379efe1008870048959  Shippin-Native.zip' | shasum -a 256 -c -
+          unzip -q Shippin-Native.zip -d Native
+      - name: Test and build app with share extension
+        run: bash Native/Tools/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shippin-iOS
+          path: Native/build/Shippin.ipa
+          if-no-files-found: error
+          retention-days: 7
