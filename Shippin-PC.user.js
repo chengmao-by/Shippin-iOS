@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         拾片 PC
 // @namespace    shippin.public.video
-// @version      1.2.1
+// @version      1.2.2
 // @description  在 X/Twitter 推文操作栏一键下载全部公开 MP4，优先最高可用画质。
 // @match        https://x.com/*
 // @match        https://www.x.com/*
@@ -22,7 +22,7 @@
   // Only public numeric status IDs are sent to FxTwitter.
   const ID = /^\d{2,20}$/;
   const API = 'https://api.fxtwitter.com/2/status/';
-  const ARTICLE = 'article[data-testid="tweet"], article[role="article"]';
+  const ARTICLE = 'article, [data-testid="tweet"], [role="article"], [data-testid="cellInnerDiv"]';
   // X also puts role="link" on ordinary timestamp anchors. Exclude quote cards,
   // not normal <a role="link"> elements, or no timeline IDs can be found.
   const QUOTE = '[data-testid="quoteTweet"], [data-testid="card.wrapper"], [role="link"]:not(a)';
@@ -242,38 +242,104 @@
     },6000);
   }
 
-  function owned(node, article) {
-    if (!node || node.closest('article') !== article) return false;
-    const quote = node.closest(QUOTE);
-    return !quote || !article.contains(quote);
+  // Discover the action bar first, independently of the tag used for a tweet.
+  const ACTION_CONTROL = 'button, [role="button"], [data-testid="reply"], [data-testid="retweet"], [data-testid="unretweet"], [data-testid="like"], [data-testid="unlike"], [data-testid="bookmark"], [data-testid="removeBookmark"]';
+  const PRIMARY_ACTIONS = new Set(['reply','repost','like','bookmark','share']);
+  function actionKind(node) {
+    const t=(node.getAttribute('data-testid') || '').toLowerCase();
+    if (t==='reply') return 'reply';
+    if (t==='retweet' || t==='unretweet') return 'repost';
+    if (t==='like' || t==='unlike') return 'like';
+    if (t==='bookmark' || t==='removebookmark') return 'bookmark';
+    const label=(node.getAttribute('aria-label') || '').trim().toLowerCase();
+    if (/\b(?:reply|replies)\b|回复/.test(label)) return 'reply';
+    if (/\b(?:repost|reposts|retweet|retweets)\b|转帖|转发|轉發|轉帖/.test(label)) return 'repost';
+    if (/\b(?:like|likes|unlike)\b|点赞|取消赞|喜欢|喜歡|讚/.test(label)) return 'like';
+    if (/\b(?:bookmark|bookmarks)\b|书签|書籤/.test(label)) return 'bookmark';
+    if (/\bshare\b|分享/.test(label)) return 'share';
+    return '';
   }
 
-  function tweetID(article) {
-    // Timestamp permalink only: never use arbitrary status URLs from tweet body.
-    for (const time of article.querySelectorAll('time')) {
-      const a = time.closest('a[href]');
-      if (owned(a, article)) {
-        const id = postID(a.href);
-        if (id) return id;
+  function actionKinds(root) {
+    return new Set([...root.querySelectorAll(ACTION_CONTROL)].map(actionKind).filter(k=>PRIMARY_ACTIONS.has(k)));
+  }
+
+  function discoverGroups() {
+    const found=new Set();
+    // Standard action bar; also works on non-article containers.
+    for(const group of document.querySelectorAll('[role="group"]')) {
+      if (actionKinds(group).size>=2) found.add(group);
+    }
+    // Alternate layouts omit role=group. Find the smallest enclosing row
+    // with several distinct engagement controls, not a whole timeline.
+    for(const node of document.querySelectorAll(ACTION_CONTROL)) {
+      if(!actionKind(node) || [...found].some(g=>g.contains(node))) continue;
+      let p=node.parentElement;
+      for(let i=0;p && p!==document.body && i<6;i++,p=p.parentElement) {
+        if (p.matches(ARTICLE) || p.matches('main, [role="main"]')) break;
+        if(actionKinds(p).size>=3) { found.add(p); break; }
       }
     }
-    // Some layouts render the timestamp without a <time> element. Restrict
-    // this fallback to the tweet's own author header, not arbitrary body links.
-    for (const a of article.querySelectorAll('[data-testid="User-Name"] a[href*="/status/"]')) {
-      if (owned(a, article)) {
-        const id = postID(a.href);
-        if (id) return id;
+    const groups=[...found].filter(g=>!g.closest('[data-testid="quoteTweet"], [data-testid="card.wrapper"]'));
+    return groups.filter(g=>!groups.some(other=>other!==g && g.contains(other)));
+  }
+
+  function isOwnLink(a, root) {
+    if(!a || !root.contains(a)) return false;
+    const card=a.closest(QUOTE);
+    return !card || !root.contains(card);
+  }
+
+  function canonicalID(a) {
+    if (!a) return '';
+    try {
+      const u=new URL(a.href,location.href);
+      // A permalink, not a media subpage or unrelated status URL.
+      if (!/\/status(?:es)?\/[0-9]{2,20}\/?$/.test(u.pathname)) return '';
+      return postID(u.href);
+    } catch (_) {return '';}
+  }
+
+  function tweetIDs(root) {
+    const ids=new Set();
+    // Timestamp anchors are the safest source of the actual tweet ID.
+    for(const time of root.querySelectorAll('time')) {
+      const a=time.closest('a[href]');
+      if(isOwnLink(a,root)) {const id=canonicalID(a);if(id)ids.add(id);}
+    }
+    // Some X layouts render a short timestamp without a time element.
+    for(const a of root.querySelectorAll('[data-testid="User-Name"] a[href], a[href*="/status/"]')) {
+      if(!isOwnLink(a,root))continue;
+      const header=a.closest('[data-testid="User-Name"]');
+      const label=(a.textContent || '').trim();
+      const timestamp=/^(?:\d+\s*(?:s|m|h|d|sec|min|hr|day(?:s)?|秒(?:钟)?|分钟|分鐘|小[时時]|天)(?:\s*(?:前|ago))?|\d{1,2}月\d{1,2}日|\d{4}年\d{1,2}月\d{1,2}日|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}(?:,\s*\d{4})?)$/i.test(label);
+      if((header && root.contains(header)) || timestamp) {
+        const id=canonicalID(a);if(id)ids.add(id);
       }
+    }
+    return ids;
+  }
+
+  function resolveGroup(group, groups) {
+    // Ascend only until one unambiguous tweet permalink and its bar share a
+    // container. Never climb into a container with a second action bar.
+    for(let root=group.parentElement,i=0;root && root!==document.body && i<16;root=root.parentElement,i++) {
+      if(root.matches('main, [role="main"]'))break;
+      if(groups.some(other=>other!==group && root.contains(other)))break;
+      // Exclude quoted content inside the actual tweet.
+      const ids=tweetIDs(root);
+      if(ids.size===1)return [...ids][0];
+      if(ids.size>1)break;
+      // A cell or tweet boundary must not be crossed to find another ID.
+      if(root.matches(ARTICLE))break;
     }
     return '';
   }
 
-  function actionGroup(article) {
-    for (const reply of article.querySelectorAll('[data-testid="reply"], [data-testid="like"], [data-testid="unlike"], [data-testid="retweet"], [data-testid="unretweet"]')) {
-      const group = reply.closest('[role="group"]');
-      if (owned(reply,article) && owned(group,article)) return group;
-    }
-    return null;
+  function discover() {
+    const groups=discoverGroups();
+    const pairs=groups.map(group=>({group,id:resolveGroup(group,groups)})).filter(p=>p.id);
+    return {groups,pairs};
   }
 
   function paint(btn) {
@@ -298,8 +364,9 @@
       e.preventDefault();
       e.stopPropagation();
       // Re-read ID because X can reuse article elements during scrolling.
-      const owner=btn.closest(ARTICLE);
-      const id=owner ? tweetID(owner) : '';
+      const {groups,pairs}=discover();
+      const pair=pairs.find(p=>p.group.contains(btn));
+      const id=pair?.id || '';
       if (id) run(id);
       else alert('拾片 PC：无法识别这条推文，请打开推文详情后重试。');
     });
@@ -307,17 +374,15 @@
   }
 
   function scan() {
-    for (const article of document.querySelectorAll(ARTICLE)) {
-      const id=tweetID(article), group=actionGroup(article);
-      if (!id || !group) {
-        for (const btn of article.querySelectorAll(BUTTON)) if (owned(btn,article)) btn.remove();
-        continue;
-      }
+    const {pairs}=discover();
+    const valid=new Set();
+    for (const {group,id} of pairs) {
       let btn=group.querySelector(BUTTON);
-      if (!btn) { btn=makeButton(); group.append(btn); }
-      if (btn.dataset.postId !== id) btn.dataset.postId=id;
-      paint(btn);
+      if (!btn) { btn=makeButton();group.append(btn); }
+      if (btn.dataset.postId!==id) btn.dataset.postId=id;
+      paint(btn);valid.add(btn);
     }
+    for(const btn of document.querySelectorAll(BUTTON)) if(!valid.has(btn))btn.remove();
   }
 
   const style=document.createElement('style');
@@ -347,11 +412,18 @@
     if (input) run(postID(input));
   });
   GM_registerMenuCommand('拾片 PC：运行诊断', () => {
-    const articles = [...document.querySelectorAll(ARTICLE)];
-    const ids = articles.filter(a => tweetID(a)).length;
-    const groups = articles.filter(a => actionGroup(a)).length;
-    const buttons = document.querySelectorAll(BUTTON).length;
-    alert('拾片 PC 1.2.1 已运行\n推文：'+articles.length+'\n已识别编号：'+ids+'\n操作栏：'+groups+'\n下载按钮：'+buttons);
+    scan();
+    const {groups,pairs}=discover();
+    const count=sel=>document.querySelectorAll(sel).length;
+    alert('拾片 PC 1.2.2 已运行\narticle 标签：'+count('article')+
+      '\n推文标记：'+count('[data-testid="tweet"], [role="article"]')+
+      '\n时间线单元：'+count('[data-testid="cellInnerDiv"]')+
+      '\n时间标签：'+count('time')+
+      '\n推文链接：'+count('a[href*="/status/"]')+
+      '\n角色操作组：'+count('[role="group"]')+
+      '\n识别操作栏：'+groups.length+
+      '\n识别推文：'+pairs.length+
+      '\n下载按钮：'+count(BUTTON));
   });
   scan();
 })();
