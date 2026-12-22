@@ -1,0 +1,44 @@
+name: Release Shippin PC userscript
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - Shippin-PC.user.js
+      - .github/workflows/release-pc.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shippin-pc-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check userscript syntax
+        run: node --check Shippin-PC.user.js
+      - name: Publish versioned userscript
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(awk '$2=="@version" {print $3; exit}' Shippin-PC.user.js)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid userscript version" >&2
+            exit 1
+          fi
+          tag="pc-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Version $tag already published; bump @version for a new release."
+          else
+            gh release create "$tag" Shippin-PC.user.js \
+              --target "$GITHUB_SHA" \
+              --title "拾片 PC v$version" \
+              --notes "Tampermonkey userscript for public X/Twitter MP4 downloads. Download the .user.js file and import it into Tampermonkey. Requires Tampermonkey 5.4.6226 or newer." \
+              --latest=false
+          fi
