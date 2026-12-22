@@ -1,8 +1,114 @@
-# 拾片 · iPhone 原生版
+# 拾片 Shippin
+
+X / Twitter 公开视频下载工具，提供两个独立版本。
+
+| 版本 | 适用平台 | 安装方式 |
+| --- | --- | --- |
+| 拾片 PC | Windows 等桌面系统上的 Chrome、Microsoft Edge、Opera | Tampermonkey（篡改猴）用户脚本 |
+| 拾片 iOS | iPhone（iOS 16+） | 原生 App 与系统分享扩展，需构建及签名 |
+
+- [PC 版安装与使用](#拾片-pc)
+- [iOS 版安装与使用](#拾片-ios)
+- [GitHub Releases](https://github.com/chengmao-by/Shippin-iOS/releases)
+
+## 拾片 PC
+
+在 X / Twitter 推文操作栏点击「↓ 下载」，自动选择最高可用 MP4 画质，下载推文内的所有可用视频。无需安装独立 EXE、Python、Node.js、Scriptable 或自建服务器。
+
+### 1. 前置要求
+
+- 使用较新的桌面版 Chrome、Microsoft Edge 或 Opera。
+- 安装官方 **Tampermonkey（篡改猴，也称油猴）** 扩展，建议使用最新版本，最低支持 5.4.6226（视频经过校验后以 Blob 形式交给扩展下载）。Opera 已使用 5.6.6242 进行权限排查。
+- 浏览器能正常访问 X / Twitter、`api.fxtwitter.com` 和 `video.twimg.com`。外部解析接口可能受网络、限流或服务状态影响。
+- GitHub 仓库为私有仓库，下载发布文件需要登录有访问权限的 GitHub 账号。
+
+官方扩展下载入口：[Chrome](https://www.tampermonkey.net/) · [Edge](https://www.tampermonkey.net/?browser=edge) · [Opera](https://www.tampermonkey.net/index.php?browser=opera&locale=en)。
+
+### 2. 开启浏览器权限
+
+安装扩展之后，需要允许 Tampermonkey 注入用户脚本。**这是浏览器扩展管理页面的设置，不是 Tampermonkey 管理面板中的「设置」页面。**
+
+不同版本的浏览器可能使用略有差别的中文名称。如果界面有「允许用户脚本」或「允许运行用户脚本」（Allow user scripts）选项，请开启它。只为信任的脚本授予相关权限。
+
+#### Google Chrome
+
+1. 在地址栏输入 `chrome://extensions/` 并回车。
+2. 确认 Tampermonkey 已启用，点击扩展卡片中的「详细信息」。
+3. 在 Chrome 138 及更新版本中，开启「允许用户脚本」（Allow user scripts）。如果旧版没有该选项，返回扩展管理页面，开启「开发者模式」。
+4. 在「站点访问权限」中允许访问 `https://x.com/*`（如果还使用 Twitter 旧域名，也允许 `https://twitter.com/*`）。也可按自己的需要选择「在所有网站上」。
+5. 完成权限设置后，刷新 X 页面。
+
+#### Microsoft Edge
+
+1. 在地址栏输入 `edge://extensions/` 并回车。
+2. 确认 Tampermonkey 已启用，打开其「详细信息」。
+3. 若存在「允许用户脚本」或「允许运行用户脚本」开关，请开启。若没有该选项，在扩展管理页面启用「开发人员模式」。如果仍无法运行脚本，同时检查两个开关是否开启。
+4. 在站点访问权限中允许 X / Twitter 域名。
+5. 完成后刷新 X 页面；若权限仍未生效，重启浏览器再试。
+
+#### Opera
+
+1. 在地址栏输入 `opera://extensions/` 并回车。
+2. 打开页面右上角的「开发者模式」。
+3. 找到「篡改猴」扩展卡片，确认扩展已启用，然后点击「详细信息」（不要点「选项」）。
+4. 在「有权访问的网站」一栏，允许扩展访问 X / Twitter（根据需要选择指定网站；若没有对应选项，可选择「在所有网站上」）。
+5. 开启「允许运行用户脚本」（Allow user scripts）。**Opera 中仅开启开发者模式可能不够，两个开关都应检查。**
+6. 重启 Opera，返回 X 网页并按 `Ctrl + F5` 强制刷新。
+
+如果在隐私/无痕窗口使用，请按需为 Tampermonkey 单独开启隐私窗口权限；普通浏览窗口不需要该权限。
+
+权限参考：[Tampermonkey 官方说明（Q209）](https://www.tampermonkey.net/faq.php?locale=en&q=Q209)；[Opera 社区相关问题](https://forums.opera.com/topic/88839/tampermonkey-opera-one-requires-developer-mode-but-it-s-already-activated/2?lang=en-GB)。
+
+### 3. 安装拾片 PC 用户脚本
+
+1. 打开 [Releases](https://github.com/chengmao-by/Shippin-iOS/releases)，选择最新的 `pc-v*` 版本，在 Assets 中下载 `Shippin-PC.user.js`。
+   - 当前版本：[pc-v1.2.2 直接下载](https://github.com/chengmao-by/Shippin-iOS/releases/download/pc-v1.2.2/Shippin-PC.user.js)。
+   - 请勿下载 iOS 的源码 ZIP 或 IPA；PC 版只需要上述用户脚本。
+2. 点击浏览器工具栏中的 Tampermonkey 图标。如果浏览器未显示图标，先从扩展菜单将其固定到工具栏。
+3. 如果下载时 Tampermonkey 自动弹出安装确认页，确认脚本名称为「拾片 PC」，点击「安装」。若没有弹出，可使用以下手动安装方法：
+   - 用记事本或其他纯文本编辑器打开下载的 `.user.js` 文件，复制**全部**代码。
+   - 点击 Tampermonkey 图标 →「添加新脚本…」。
+   - 在脚本编辑器中按 `Ctrl + A`，将默认示例代码全部替换为复制的代码，再使用编辑器的保存按钮或 `Ctrl + S` 保存。
+   - 如果管理面板的「实用工具」支持导入独立 `.user.js` 文件，也可以直接导入。
+4. 进入 Tampermonkey「管理面板」→「已安装脚本」，确认「拾片 PC」存在、版本正确且已启用。
+5. 打开 [X](https://x.com/)，按 `Ctrl + F5` 刷新。首次访问或下载时如出现权限确认，只允许脚本访问其所需的公开解析服务和视频域名，并允许保存视频文件。
+
+> 更新：从 Releases 下载较新的 `pc-v*` 版本并重新安装，或在管理面板中打开已有的「拾片 PC」脚本，用新版完整代码替换并保存。确认仅有一个启用的拾片 PC，再刷新 X。不要同时运行多个旧版脚本。此私有仓库不承诺油猴自动更新；请通过 Releases 手动获取新版。
+
+### 4. 下载视频
+
+1. 在 X 首页、用户主页或推文详情中找到包含视频的公开推文。
+2. 在回复、转发、点赞、书签、分享所在的操作栏找到「↓ 下载」按钮并点击。
+3. 等待解析、下载、保存；脚本会显示进度及成功/失败状态。
+4. 浏览器默认将文件保存至下载目录，文件名类似 `X-推文编号-01.mp4`、`X-推文编号-02.mp4`。
+
+脚本自动优先选择分辨率最高的 MP4，同分辨率时优先更高码率。若最高画质请求或文件校验失败，会尝试下一级可用画质。多视频依次下载，原推文没有可下载视频时才尝试引用推文。浏览器或扩展设置可能仍要求确认保存位置或允许多文件下载。
+
+如果按钮没有显示，可以复制公开推文的完整链接，在 X 页面打开 Tampermonkey 菜单，选择「拾片 PC：粘贴推文链接下载」，粘贴链接下载。
+
+### 5. 常见问题
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 油猴提示「没有访问此页面的权限」 | 确认当前标签页是 X 而非浏览器设置页，按第 2 节检查站点及用户脚本权限。 |
+| 推文没有下载按钮 | 在管理面板确认脚本启用且版本最新；回到 X 刷新。点击油猴菜单中的「拾片 PC：运行诊断」，记录弹出的推文、操作栏、下载按钮数量。如仍未识别，可使用粘贴链接下载功能并提交诊断结果。 |
+| 解析失败或 HTTP 429 | 确认推文公开、网络可正常访问 FxTwitter；限流时稍后重试。 |
+| 保存失败、not_enabled、not_permitted 或 not_whitelisted | 在油猴管理面板的设置中检查下载功能及下载模式（建议使用浏览器 API 模式，如该选项可用），按提示授予下载权限并确认 MP4 在文件扩展名白名单中。若相关设置未显示，可切换为高级配置模式。 |
+| 文件没有出现在预期目录 | 检查浏览器的下载记录及默认下载位置，确认未被阻止或取消。 |
+| 找不到可下载的 MP4 | 仅支持可公开获取的 MP4（含以 MP4 提供的动图）；目前不支持受保护的推文、直播、外链和仅 HLS 流。 |
+
+### 6. 数据与安全
+
+- 脚本只匹配 X / Twitter 网页；点击下载后仅将数字推文编号发送到 FxTwitter 解析服务，不发送 X 登录凭据。
+- 仅请求 `api.fxtwitter.com` 和 `video.twimg.com`，对返回的推文编号、视频来源、HTTP 状态、文件类型及 MP4 文件头进行校验。网络请求不携带 Cookie，并拒绝重定向或非预期响应地址。
+- 解析服务可以获知请求内容及网络地址；仅下载自己拥有或获准保存的公开内容。
+- X 页面结构和第三方解析服务可能变动。不同 Chromium 浏览器版本的实际行为仍需以实测为准。
+
+## 拾片 iOS
 
 在 X 的公开推文里点分享，打开系统分享菜单，再点「拾片存视频」。首次使用时允许添加到相册。下载完成后分享页自动收起。安装好后不需要电脑、Scriptable 或自建服务器，下载过程需要联网。
 
-## 使用
+### 使用
 
 1. 安装后先打开主 App「拾片」，点「设置相册添加权限」。也可以首次分享时按系统提示授权。
 2. 系统分享菜单里向左滑动应用一行，选择「更多」和「编辑」，把「拾片存视频」加入常用项目。X 自己的第一层菜单可能需要先点「通过其他方式分享」。
@@ -11,24 +117,24 @@
 
 只支持可公开获取的 MP4，包括以 MP4 提供的部分动图。暂不支持受保护的推文、仅 HLS 流的媒体、直播和 t.co 短链接。仅下载自己拥有或获准保存的内容。
 
-## Windows 侧载
+### Windows 侧载
 
 - GitHub 私有仓库的 Actions 页面选择 Build Shippin for iPhone，在成功的运行记录中下载 Shippin-iOS 并解压，得到未签名的 Shippin.ipa。仓库需要保留隐藏目录 .github/workflows。构建会使用 macOS 运行额度。
 - 在 Windows 使用支持保留 .appex 的签名安装工具，例如 Sideloadly。用 USB 连接 iPhone，在签名工具中打开 IPA，使用自己的 Apple 账户签名安装。若出现移除扩展的选项，请保留 ShippinShare.appex。不要将 Apple 账号密码或证书上传到仓库。
 - 按 iPhone 提示信任开发者及启用开发者模式。免费个人签名通常 7 天到期，需在到期前续签，可以按签名工具的说明配置自动刷新。签名时主 App 和扩展均需成功，小心不要选成仅签名主 App。
 - 如果系统分享菜单没有入口，检查安装包是否保留 PlugIns/ShippinShare.appex，且扩展的签名标识以主 App 的标识开头。
 
-## Mac 本地构建
+### Mac 本地构建
 
 用 Xcode 16 或更新版本打开 Shippin.xcodeproj，最低 iOS 16。两个 Target 都选相同的开发团队，启用自动签名。在工程 Build Settings 中将 BUNDLE_PREFIX 改为自己的唯一反向域名，保持扩展标识以 .Share 结尾。选择连接的 iPhone 运行 Shippin。
 
 在 Mac 上运行 bash Tools/build.sh 可生成 build/Shippin.ipa，包含分享扩展，需要另行签名。构建前执行 Swift 解析测试，构建后检查扩展、可执行文件、权限、版本号与 Bundle ID。Windows 上可用 python Tools/verify.py 检查项目结构。已提供可直接打开的工程，不需要先生成。更改目标文件列表之后可修改 Tools/project.py 再运行以重新生成工程。
 
-## 数据和权限
+### 数据和权限
 
 应用及扩展均只申请添加照片的权限，不读取已有照片。链接在本机提取编号，向 https://api.fxtwitter.com/2/status/ 查询公开推文，视频直接从 video.twimg.com 下载。服务提供方可见网络地址及请求内容。无需 X 登录，不上传 Apple 凭据，不记录下载历史。视频以临时文件落盘，写入相册后清理。接口变更、限流或网络不可达会影响下载。
 
-## 真机验收
+### 真机验收
 
 - 从 X 分享单视频，检查首次权限提示及相册中可播放的视频。再次分享时无需选择画质或文件位置。
 - 分享多视频推文，检查每段视频的数量和质量。测试单独分享 /video/2。
