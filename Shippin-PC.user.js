@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         拾片 PC
 // @namespace    shippin.public.video
-// @version      1.2.0
+// @version      1.2.1
 // @description  在 X/Twitter 推文操作栏一键下载全部公开 MP4，优先最高可用画质。
 // @match        https://x.com/*
 // @match        https://www.x.com/*
@@ -23,7 +23,9 @@
   const ID = /^\d{2,20}$/;
   const API = 'https://api.fxtwitter.com/2/status/';
   const ARTICLE = 'article[data-testid="tweet"], article[role="article"]';
-  const QUOTE = '[data-testid="quoteTweet"], [data-testid="card.wrapper"], [role="link"]';
+  // X also puts role="link" on ordinary timestamp anchors. Exclude quote cards,
+  // not normal <a role="link"> elements, or no timeline IDs can be found.
+  const QUOTE = '[data-testid="quoteTweet"], [data-testid="card.wrapper"], [role="link"]:not(a)';
   const BUTTON = 'button[data-shippin-pc]';
   const jobs = new Map();
 
@@ -255,11 +257,19 @@
         if (id) return id;
       }
     }
+    // Some layouts render the timestamp without a <time> element. Restrict
+    // this fallback to the tweet's own author header, not arbitrary body links.
+    for (const a of article.querySelectorAll('[data-testid="User-Name"] a[href*="/status/"]')) {
+      if (owned(a, article)) {
+        const id = postID(a.href);
+        if (id) return id;
+      }
+    }
     return '';
   }
 
   function actionGroup(article) {
-    for (const reply of article.querySelectorAll('[data-testid="reply"]')) {
+    for (const reply of article.querySelectorAll('[data-testid="reply"], [data-testid="like"], [data-testid="unlike"], [data-testid="retweet"], [data-testid="unretweet"]')) {
       const group = reply.closest('[role="group"]');
       if (owned(reply,article) && owned(group,article)) return group;
     }
@@ -332,9 +342,16 @@
   new MutationObserver(queueScan).observe(document.body,{
     childList:true,subtree:true,attributes:true,attributeFilter:['href','data-testid','role']
   });
-  scan();
   GM_registerMenuCommand('拾片 PC：粘贴推文链接下载', () => {
     const input=prompt('请输入公开 X/Twitter 推文链接',location.href);
     if (input) run(postID(input));
   });
+  GM_registerMenuCommand('拾片 PC：运行诊断', () => {
+    const articles = [...document.querySelectorAll(ARTICLE)];
+    const ids = articles.filter(a => tweetID(a)).length;
+    const groups = articles.filter(a => actionGroup(a)).length;
+    const buttons = document.querySelectorAll(BUTTON).length;
+    alert('拾片 PC 1.2.1 已运行\n推文：'+articles.length+'\n已识别编号：'+ids+'\n操作栏：'+groups+'\n下载按钮：'+buttons);
+  });
+  scan();
 })();
